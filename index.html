@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DDR 3D" />
+  <title>Dice Dice Revolution — 3D Arcade Beer Die</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.3.5/dist/mqtt.min.js" async></script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+    <div id="vignette"></div>
+    <canvas id="fxCanvas"></canvas>
+
+    <div id="liveTag" class="hidden">
+      <div id="planeBadge" class="spill" style="background:#ef4444;color:#fff;">⚠️ WAIT — OVER TABLE!</div>
+      <div id="liveRing" class="ring over"></div>
+      <div id="cupBadge" class="spill hidden" style="background:#d946ef;color:#fff;">🥤 CUP HIT • 2 PTS AT STAKE!</div>
+      <div id="fifaBadge" class="spill hidden" style="background:#f97316;color:#0f172a;">⚽ FIFA ZONE — FLICK UP!</div>
+    </div>
+
+    <div id="qBlockTag" class="hidden">
+      <div id="qBlockPill" class="q-pill">🎲 THROW THRU ?</div>
+    </div>
+
+    <div id="itemDock" class="hidden">
+      <button type="button" id="btnItemSlot" class="item-box empty" aria-label="Power-Up Slot">
+        <div id="itemSlotIcon">?</div>
+        <div id="itemSlotName">NO ITEM</div>
+        <div id="itemSlotSub">AIM THRU ?</div>
+      </button>
+    </div>
+
+    <div id="radarPill" class="hidden" style="background:#34d399;color:#0f172a;">
+      <span id="radarArrow" style="display:inline-block;">➤</span>
+      <span id="radarText">LIVE DIE 2.0m</span>
+    </div>
+
+    <div id="replayOverlay" class="hidden" aria-label="Instant Replay — Tap to Skip">
+      <div class="replay-bar-top">
+        <div class="replay-badge-main">
+          <span class="replay-rec-led"></span>
+          <span class="replay-word">INSTANT REPLAY</span>
+        </div>
+        <div class="replay-tele-wrap">
+          <span id="replayApexLabel" class="replay-apex-tag">PEAK 3.10m</span>
+          <span id="replayCamLabel" class="replay-cam-tag">🎥 FULL ARC • 0.45x</span>
+        </div>
+      </div>
+      <div class="replay-bar-bot">
+        <div class="replay-prog-track">
+          <div id="replayProgFill" class="replay-prog-fill"></div>
+        </div>
+        <div class="replay-bot-row">
+          <span id="replayScoreLabel" class="replay-score-tag">🥤 SOLO CUP SINK • +3 PTS</span>
+          <span id="replayStageLabel" class="replay-stage-tag">LAUNCH → SKY APEX</span>
+          <span class="replay-skip-pill">TAP TO SKIP ⏭</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="callout" class="hidden">
+      <div id="calloutTitle">SINK! +3 PTS</div>
+      <div id="calloutSub">SPLASH DOWN IN THE SOLO CUP!</div>
+    </div>
+
+    <div id="powerHud" class="hidden">
+      <div class="pill bar-shell">
+        <span style="color:var(--rose);">LONG!</span>
+        <div class="bar-track"><div id="powerFill"></div></div>
+        <span style="color:var(--emerald);">DROP</span>
+      </div>
+      <div>
+        <div id="powerLabel" class="pill tag-sm" style="color:var(--emerald);">DROP SHOT 20%</div>
+        <div id="arcLabel" class="pill tag-sm" style="color:var(--sky);">SWIPE UP FOR ARC</div>
+      </div>
+    </div>
+
+    <div id="hud">
+      <div class="top-wrap">
+        <div class="top-nav-row">
+          <div class="pill score-board">
+            <div class="tbox">
+              <span id="p1Dot" class="dot active"></span>
+              <div><div class="tlbl"><span id="p1Name">YOU</span><span id="p1ItemBadge" class="mini-item hidden">🔥</span><span id="p1StreakBadge" class="streak-tag hidden">🔥3</span></div><div id="p1Score" class="tval">0</div></div>
+            </div>
+            <div class="div"></div>
+            <div class="turn-box"><span class="rsub">TO 7 • WIN BY 2</span><span id="turnLabel" class="ttxt">YOUR TOSS</span></div>
+            <div class="div"></div>
+            <div class="tbox">
+              <div style="text-align:right;"><div class="tlbl"><span id="p2StreakBadge" class="streak-tag hidden">🔥3</span><span id="p2ItemBadge" class="mini-item hidden">🍯</span><span id="p2Name">CPU</span></div><div id="p2Score" class="tval">0</div></div>
+              <span id="p2Dot" class="dot"></span>
+            </div>
+          </div>
+          <div class="nav-btns">
+            <button type="button" id="btnSound" class="pill ibtn" aria-label="Toggle Sound"><span id="sfxIcon">🔊</span><span id="sfxLbl" class="btxt">SFX</span></button>
+            <button type="button" id="btnOpenOptionsHud" class="pill ibtn" style="color:#cbd5e1;" aria-label="Game Options"><span>⚙️</span><span class="btxt">OPTS</span></button>
+            <button type="button" id="btnMenu" class="pill ibtn" aria-label="Main Menu"><span>🏠</span><span class="btxt">MENU</span></button>
+          </div>
+        </div>
+        <div id="liveChipsRow" class="live-chips-row">
+          <div class="chips-group">
+            <div id="windChip" class="pill cbtn hidden" style="color:#7dd3fc;">💨 CALM</div>
+            <div id="roomChip" class="pill cbtn hidden" style="color:#a7f3d0;">🌐 ----</div>
+            <div id="oppGripChip" class="pill cbtn hidden" style="color:var(--amber);">CPU: 🎯 Flat</div>
+            <button type="button" id="btnCenter" class="pill cbtn hidden" style="color:var(--emerald);">🎯 CENTER</button>
+          </div>
+          <div class="chips-group">
+            <div id="skyChip" class="pill cbtn hidden" style="color:#cbd5e1;">SKY OK ✓</div>
+          </div>
+        </div>
+        <div id="tutCard" class="pill hidden">
+          <div class="tut-head">
+            <span id="tutStepPill" class="tut-pill">🎓 LESSON 1 OF 6</span>
+            <div class="tut-acts">
+              <button type="button" id="btnTutSkip" class="tut-btn" style="color:var(--sky);">Skip Step →</button>
+              <button type="button" id="btnTutExit" class="tut-btn">Exit</button>
+            </div>
+          </div>
+          <div class="tut-bar"><div id="tutBarFill"></div></div>
+          <div id="tutTitle">1. The Sky Toss (Hold + Swipe Up)</div>
+          <div id="tutBody">Rule: Every toss must clear the Sky Line &amp; land on the far table (1 pt). Hold down to aim the ring onto the far half, then Swipe Up tall!</div>
+          <div id="tutFeedback">🎯 Goal: Land 1 Sky-legal bounce on the opponent's half.</div>
+        </div>
+        <div id="otBanner" class="hidden">⚡ DEUCE OVERTIME • WIN BY 2 ⚡</div>
+        <div id="emoteToast" class="hidden">✊ Friend tapped the table!</div>
+      </div>
+
+      <div class="bot-wrap">
+        <button type="button" id="btnCallSky" class="hidden">🚨 CALL LOW! (SKY)</button>
+        <div id="emoteBar" class="pill hidden">
+          <button type="button" class="ebtn" data-emote="TAP">✊ Tap Table</button>
+          <button type="button" class="ebtn" data-emote="FILTHY">🔥 Filthy!</button>
+          <button type="button" class="ebtn" data-emote="LOW">👀 Low?!</button>
+          <button type="button" class="ebtn" data-emote="SINK">🥤 Sink!</button>
+        </div>
+        <div id="gripDock" class="pill">
+          <button type="button" id="btnGripRoll" class="gbtn"><b>🌀 Roll</b><span>Topspin Skid</span></button>
+          <button type="button" id="btnGripFlat" class="gbtn act-flat"><b>🎯 Flat</b><span>Accuracy</span></button>
+          <button type="button" id="btnGripPinch" class="gbtn"><b>🤏 Pinch</b><span>Backspin</span></button>
+        </div>
+        <div id="promptBox" class="pill" title="Tap to minimize instructions">
+          <span id="promptCloseHint" class="prompt-close-hint hidden">▾</span>
+          <div id="promptMain">PICK GRIP • HOLD POWER • SWIPE ARC</div>
+          <div id="promptSub">Sweet Spot = 60–82% (Red 85%+ sails LONG over table!)</div>
+        </div>
+        <div id="botMiniRow" class="bot-mini-row">
+          <button type="button" id="btnGripMini" class="pill grip-mini-pill hidden" aria-label="Change Toss Type">
+            <span id="gripMiniLabel">🎯 Flat</span><span class="chev">▴</span>
+          </button>
+          <button type="button" id="btnHelpMini" class="pill help-mini-btn hidden" aria-label="Show Instructions">?</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- START MODAL -->
+    <div id="startModal" class="modal-bg">
+      <div class="modal-card menu-card">
+        <div class="menu-hero">
+          <span class="btop">3D ARCADE BEER DIE • TO 7 (WIN BY 2)</span>
+          <div class="mtitle ddr-logo">DICE DICE<span class="ddr-rev">REVOLUTION</span></div>
+        </div>
+
+        <button type="button" id="btnStartAI" class="mode-play-main">
+          <span>🤖 SOLO VS AI</span><span>▶</span>
+        </button>
+
+        <div class="mode-grid-2">
+          <button type="button" id="btnOpenOnline" class="mode-btn-half cta-onl">🌐 ONLINE 1v1</button>
+          <button type="button" id="btnStartPass" class="mode-btn-half cta-sec" style="color:var(--emerald);">📱 PASS &amp; PLAY</button>
+        </div>
+
+        <div class="quick-strip">
+          <div class="q-row">
+            <span class="q-lbl">SPEED</span>
+            <div class="q-pills-3">
+              <button type="button" class="dbtn" data-diff="CHILL"><b>🍻 Chill</b></button>
+              <button type="button" class="dbtn act-varsity" data-diff="VARSITY"><b>⚡ Varsity</b></button>
+              <button type="button" class="dbtn" data-diff="PRO"><b>🔥 Pro</b></button>
+            </div>
+          </div>
+          <div class="q-row">
+            <span class="q-lbl">ARENA</span>
+            <div class="q-pills-4">
+              <button type="button" class="abtn act" data-arena="BACKYARD"><b>☀️ Yard</b></button>
+              <button type="button" class="abtn" data-arena="BEACH"><b>🏖️ Beach</b></button>
+              <button type="button" class="abtn" data-arena="ROOFTOP"><b>🏙️ Roof</b></button>
+              <button type="button" class="abtn" data-arena="TAILGATE"><b>❄️ Lot</b></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-grid-3">
+          <button type="button" id="btnStartTutorial" class="util-btn" style="color:var(--sky);border-color:rgba(56,189,248,0.4);">🎓 TUTORIAL</button>
+          <button type="button" id="btnOpenLocker" class="util-btn" style="color:var(--amber);border-color:rgba(251,191,36,0.4);">🎨 LOCKER</button>
+          <button type="button" id="btnOpenOptions" class="util-btn">⚙️ OPTIONS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPTIONS MODAL -->
+    <div id="optionsModal" class="modal-bg hidden">
+      <div class="modal-card menu-card">
+        <div class="row" style="margin-bottom:10px;">
+          <span class="btop">⚙️ GAME OPTIONS</span>
+          <button type="button" id="btnCloseOptions" class="pill ibtn">✕</button>
+        </div>
+
+        <div class="quick-strip" style="margin-bottom:10px;">
+          <div class="diff-lbl" style="margin-bottom:5px;">DEFENSE HUSTLE</div>
+          <div class="q-pills-3">
+            <button type="button" class="hbtn act-tapdash" data-hustle="TAP_DASH"><b>🏃 Auto</b></button>
+            <button type="button" class="hbtn" data-hustle="DIVE_SWIPE"><b>⚡ Dive</b></button>
+            <button type="button" class="hbtn" data-hustle="CLASSIC"><b>🖐️ Classic</b></button>
+          </div>
+          <div class="hustle-note hustle-desc-txt" style="margin-top:6px;">Auto-sprints around table; tap once for Dash + Dive!</div>
+        </div>
+
+        <div class="mode-grid-2" style="margin-bottom:8px;">
+          <button type="button" class="items-toggle-btn pwr-toggle-btn items-on">🍄 Items: ON</button>
+          <button type="button" class="items-toggle-btn fx-toggle-btn items-on">✨ Toon FX: ON</button>
+        </div>
+        <div class="mode-grid-2" style="margin-bottom:10px;">
+          <button type="button" id="btnGyro" class="items-toggle-btn items-off" style="color:var(--sky);">🎥 Cam: Auto-Track</button>
+          <button type="button" id="btnOptLocker" class="items-toggle-btn items-off" style="color:var(--amber);">🎨 Gear Locker</button>
+        </div>
+
+        <div class="mode-grid-2">
+          <button type="button" id="btnOptionsRules" class="mcta" style="background:#1e293b;border:1px solid rgba(56,189,248,0.4);color:var(--sky);">❔ HOUSE RULES</button>
+          <button type="button" id="btnDoneOptions" class="mcta" style="background:var(--emerald);color:#022c22;">✓ DONE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONLINE MODAL -->
+    <div id="onlineModal" class="modal-bg hidden">
+      <div class="modal-card">
+        <div class="row" style="margin-bottom:8px;"><span class="btop">🌐 WSS RELAY LOBBY</span><button type="button" id="btnCloseOnline" class="pill ibtn">✕</button></div>
+        <div id="urlInviteBox" class="hidden" style="margin-bottom:10px;text-align:center;">
+          <div class="mtitle" style="font-size:20px;">INVITE ROOM READY</div>
+          <p class="mdesc">Tap below to unlock sound, camera controls, and join your friend!</p>
+          <button type="button" id="btnQuickJoinUrl" class="cta cta-pri" style="justify-content:center;text-align:center;"><b id="quickJoinText">🎲 TAP TO JOIN ROOM ----</b></button>
+        </div>
+        <div id="lobbyBox">
+          <div class="tabs">
+            <button type="button" id="tabHostBtn" class="tbtn act">HOST ROOM</button>
+            <button type="button" id="tabJoinBtn" class="tbtn">JOIN ROOM</button>
+          </div>
+          <div id="hostPanel">
+            <div class="quick-strip" style="margin-bottom:8px;">
+              <div class="q-row">
+                <span class="q-lbl">SPEED</span>
+                <div class="q-pills-3">
+                  <button type="button" class="dbtn" data-diff="CHILL"><b>🍻 Chill</b></button>
+                  <button type="button" class="dbtn act-varsity" data-diff="VARSITY"><b>⚡ Varsity</b></button>
+                  <button type="button" class="dbtn" data-diff="PRO"><b>🔥 Pro</b></button>
+                </div>
+              </div>
+              <div class="q-row">
+                <span class="q-lbl">ARENA</span>
+                <div class="q-pills-4">
+                  <button type="button" class="abtn act" data-arena="BACKYARD"><b>☀️ Yard</b></button>
+                  <button type="button" class="abtn" data-arena="BEACH"><b>🏖️ Beach</b></button>
+                  <button type="button" class="abtn" data-arena="ROOFTOP"><b>🏙️ Roof</b></button>
+                  <button type="button" class="abtn" data-arena="TAILGATE"><b>❄️ Lot</b></button>
+                </div>
+              </div>
+              <div class="q-row">
+                <span class="q-lbl">HUSTLE</span>
+                <div class="q-pills-3">
+                  <button type="button" class="hbtn act-tapdash" data-hustle="TAP_DASH"><b>🏃 Auto</b></button>
+                  <button type="button" class="hbtn" data-hustle="DIVE_SWIPE"><b>⚡ Dive</b></button>
+                  <button type="button" class="hbtn" data-hustle="CLASSIC"><b>🖐️ Classic</b></button>
+                </div>
+              </div>
+              <div style="margin-top:6px;">
+                <button type="button" class="items-toggle-btn pwr-toggle-btn items-on">🍄 Items: ON</button>
+              </div>
+            </div>
+            <div id="hostCodeDisplay" class="code-box">----</div>
+            <div id="hostStatusText" class="sline">Connecting WSS relay...</div>
+            <input id="inviteUrlInput" class="uinput" type="text" readonly value="" aria-label="Invite Link" />
+            <div id="shareFeedback" class="sfb hidden">✅ Invite Link Copied!</div>
+            <div class="srow">
+              <button type="button" id="btnShareInvite" class="mcta" style="background:#38bdf8;color:#082f49;">📲 SHARE INVITE LINK</button>
+              <button type="button" id="btnCopyCode" class="mcta" style="background:#334155;color:#f8fafc;">📋 COPY CODE</button>
+            </div>
+          </div>
+          <div id="joinPanel" class="hidden">
+            <div id="joinStatusText" class="sline">Enter friend's 4-letter code:</div>
+            <div class="jrow">
+              <input id="joinCodeInput" class="cinput" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" />
+              <button type="button" id="btnJoinRoom" class="mcta" style="background:#34d399;color:#022c22;padding:0 18px;font-size:13px;">JOIN</button>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btnOnlineBack" class="cta cta-sec" style="justify-content:center;margin-bottom:0;"><b>← BACK TO MENU</b></button>
+      </div>
+    </div>
+
+    <!-- RULES MODAL -->
+    <div id="rulesModal" class="modal-bg hidden">
+      <div class="modal-card">
+        <div class="row" style="margin-bottom:8px;"><span class="btop">CONTROLS &amp; HOUSE RULES</span><button type="button" id="btnCloseRules" class="pill ibtn">✕</button></div>
+        <button type="button" id="btnRulesTutorial" class="cta cta-tut" style="margin-bottom:9px;padding:10px 12px;">
+          <div><b>🎓 LAUNCH INTERACTIVE TUTORIAL</b><small>Practice all 6 Beer Die rules &amp; touch drills</small></div><span style="font-size:18px;">▶</span>
+        </button>
+        <div class="rlist">
+          <div><b style="color:var(--sky);">1. Grips:</b> <b>🌀 Roll</b> = topspin skid • <b>🎯 Flat</b> = sniper accuracy • <b>🤏 Pinch</b> = backspin pop/check.</div>
+          <div><b style="color:var(--emerald);">2. Hold + Swipe:</b> Hold on yard to charge Power (Drop Shot → Deep Cups). Swipe UP to launch Arc!</div>
+          <div><b style="color:var(--red);">3. Off-Table Plane Rule:</b> Never swipe while ring is <b style="color:var(--red);">RED (OVER TABLE)</b>! Early catch awards Offense +2 pts (if cup hit) or +1 pt. Wait for <b style="color:var(--emerald);">GREEN RING</b>!</div>
+          <div><b style="color:var(--amber);">4. Wash &amp; Sky:</b> Stalling on the table = <b>Wash (0 pts)</b>. Tap <b>CALL LOW!</b> on flat throws below 2.65m.</div>
+          <div><b style="color:var(--orange);">5. Tip-Drill &amp; FIFA:</b> Outer swipe pops up a Bobble; flick UP near grass (<b style="color:var(--orange);">ORANGE RING</b>) for a ⚽ FIFA kick save!</div>
+          <div><b style="color:var(--violet);">6. Smart Auto-Track &amp; 360° Gyro:</b> Auto-tracks live bounces by default, or toggle <b>📱 GYRO 360°</b> / 2-finger drag anytime.</div>
+          <div><b style="color:var(--sky);">7. 🏃 Defense Hustle &amp; Dive Saves:</b> Toggle between <b>🏃 Auto-Dash</b> (automatically sprints around the table on high throws; tap once for a Dash + Bullet-Time Dive!), <b>⚡ Dive-Swipe</b> (rip a long directional swipe toward far deflections—succeeds if hangtime beats sprint+dive time!), or <b>🖐️ Classic</b>. CPU also obeys physical sprint &amp; dive reach!</div>
+          <div><b style="color:var(--fuchsia);">8. 🍄 Arcade ? Crates (Max 1):</b> Throw thru drifting mid-air <b>? Crates</b> &amp; land on the far table—or get an automatic <b>Catch-Up Crate</b> when trailing by 2+ pts or after an opponent Cup Hit/Sink! Tap your right-side slot for <b>🔥 Fire Die</b>, <b>🍯 Sticky Trap</b>, <b>🧲 Cup Magnet</b>, <b>🍌 Chaos Peel</b>, or <b>🧤 Mega Glove</b>!</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="gameOverModal" class="modal-bg hidden">
+      <div class="modal-card" style="text-align:center;">
+        <div id="overEmoji" style="font-size:44px;">🏆</div>
+        <div id="overTitle" class="mtitle" style="color:var(--amber);">YOU WIN!</div>
+        <p id="overSub" class="mdesc" style="font-weight:700;">Final Score: 7 - 5</p>
+        <p id="rematchStatus" class="hidden" style="font-size:11.5px;font-weight:800;color:var(--sky);margin:0 0 8px;">Friend wants a rematch!</p>
+        <button type="button" id="btnRematch" class="cta cta-pri" style="justify-content:center;"><b id="btnRematchLabel">RUN IT BACK (REMATCH)</b></button>
+        <button type="button" id="btnBackMenu" class="cta cta-sec" style="justify-content:center;margin-bottom:0;"><b>BACK TO MAIN MENU</b></button>
+      </div>
+    </div>
+
+    <!-- TUTORIAL GRADUATION MODAL -->
+    <div id="tutGradModal" class="modal-bg hidden">
+      <div class="modal-card" style="text-align:center;">
+        <div style="font-size:44px;">🎓🍻</div>
+        <div class="mtitle" style="color:var(--emerald);">CERTIFIED DIE LEGEND!</div>
+        <p class="mdesc" style="font-weight:700;">You mastered Sky Tosses, Spin Grips, Low Calls, Off-Table One-Handed Snags, FIFA Foot Saves &amp; Solo Cup Scoring!</p>
+        <button type="button" id="btnGradAI" class="cta cta-pri" style="justify-content:center;text-align:center;"><b>🤖 PLAY SOLO VS AI</b></button>
+        <button type="button" id="btnGradOnline" class="cta cta-onl" style="justify-content:center;text-align:center;"><b>🌐 PLAY ONLINE 1v1</b></button>
+        <button type="button" id="btnGradMenu" class="cta cta-sec" style="justify-content:center;margin-bottom:0;"><b>BACK TO MAIN MENU</b></button>
+      </div>
+    </div>
+    <!-- LOCKER & STATS MODAL -->
+    <div id="lockerModal" class="modal-bg hidden">
+      <div class="modal-card">
+        <div class="row" style="margin-bottom:8px;">
+          <span class="btop">🏅 CAREER STATS &amp; CUSTOM GEAR</span>
+          <button type="button" id="btnCloseLocker" class="pill ibtn">✕</button>
+        </div>
+        <div id="lockerStatsGrid" class="stats-grid"></div>
+        <div class="locker-sec">
+          <div class="locker-lbl">ATHLETE OUTFITS</div>
+          <div id="lockerOutfitsRow" class="skin-row"></div>
+        </div>
+        <div class="locker-sec">
+          <div class="locker-lbl">TABLETOP FINISHES</div>
+          <div id="lockerTablesRow" class="skin-row"></div>
+        </div>
+        <div class="locker-sec">
+          <div class="locker-lbl">CUSTOM DICE</div>
+          <div id="lockerDiceRow" class="skin-row"></div>
+        </div>
+        <div class="locker-sec">
+          <div class="locker-lbl">SOLO CUP SETS</div>
+          <div id="lockerCupsRow" class="skin-row"></div>
+        </div>
+        <div class="row" style="margin-top:8px;gap:7px;">
+          <button type="button" id="btnUnlockAllGear" class="mcta" style="flex:1;background:#1e293b;border:1px solid rgba(251,191,36,0.4);color:var(--amber);">🔓 UNLOCK ALL PREVIEW</button>
+          <button type="button" id="btnDoneLocker" class="mcta" style="flex:1;background:var(--emerald);color:#022c22;">✓ DONE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/locker.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/powerups.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
