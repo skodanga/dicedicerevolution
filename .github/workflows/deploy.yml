@@ -25,11 +25,19 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Unpack uploaded zip into modular folders
+        shell: bash
         run: |
-          LATEST_ZIP=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
-          if [ -n "$LATEST_ZIP" ]; then
+          FOUND_ZIPS=()
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            if unzip -tq "$f" >/dev/null 2>&1; then
+              FOUND_ZIPS+=("$f")
+            fi
+          done < <(ls -1t .)
+          if [ "${#FOUND_ZIPS[@]}" -gt 0 ]; then
+            LATEST_ZIP="${FOUND_ZIPS[0]}"
             unzip -o "$LATEST_ZIP" -d .
-            rm -f *.zip
+            rm -f "${FOUND_ZIPS[@]}"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
